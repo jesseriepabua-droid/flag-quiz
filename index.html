@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FLAG QUIZ BEE 4D — Multiplayer Global Flag Arena</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="/socket.io/socket.io.js"></script>
+</head>
+<body>
+  <!-- 4D REAL-TIME THREE.JS BACKGROUND CANVAS -->
+  <div id="fourDViewport"></div>
+
+  <!-- MAIN MENU / ROOM CODE ENTRY -->
+  <div id="startScreen" class="overlay">
+    <div class="glass-panel hero-panel">
+      <div class="pill-badge">4D SPATIAL GLOBE • MULTIPLAYER GAME CODES • RENDER CLOUD READY</div>
+      <h1>🌍 FLAG QUIZ BEE 4D</h1>
+      <p class="subtitle">Real-Time Multiplayer Flag Championship — Level 1 (8s Multiple Choice) & Level 2 (12s Exact Type-In)</p>
+
+      <div class="stage-cards">
+        <div class="stage-info">
+          <span class="stage-num">LEVEL 1</span>
+          <strong>Multiple Choice Blitz</strong>
+          <p>10 Questions • 8.0s per flag • 4 Options • 1–5 Points scaled by response speed</p>
+        </div>
+        <div class="stage-info">
+          <span class="stage-num">LEVEL 2</span>
+          <strong>Exact Country Recall</strong>
+          <p>10 Questions • 12.0s per flag • Type exact name (case-insensitive, spaces required) • 1–5 Points</p>
+        </div>
+      </div>
+
+      <div class="player-setup">
+        <label for="playerNameInput">Contestant Callsign</label>
+        <input id="playerNameInput" type="text" maxlength="16" placeholder="Enter your name..." value="GeoMaster" />
+      </div>
+
+      <div class="action-row">
+        <button id="createRoomBtn" class="btn-primary">Create Host Room</button>
+        <div class="join-box">
+          <input id="roomCodeInput" type="text" maxlength="5" placeholder="CODE" />
+          <button id="joinRoomBtn" class="btn-secondary">Join Code</button>
+        </div>
+      </div>
+      <p id="menuError" class="error-text"></p>
+    </div>
+  </div>
+
+  <!-- MULTIPLAYER LOBBY -->
+  <div id="lobbyScreen" class="overlay hidden">
+    <div class="glass-panel lobby-panel">
+      <div class="lobby-header">
+        <div style="text-align:left">
+          <span class="pill-badge" style="margin-bottom:4px;">SHARE 5-LETTER CODE OR LINK</span>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <div class="code-display" id="lobbyCode">-----</div>
+            <button id="copyInviteBtn" class="btn-secondary">📋 Copy Invite Link</button>
+          </div>
+          <div id="copyFeedback" style="color:#34d399;font-size:12px;font-weight:700;margin-top:4px;min-height:16px;"></div>
+        </div>
+        <div style="text-align:right">
+          <div id="lobbyCount" style="font-size:20px;font-weight:900;color:#38bdf8;">1 / 16 Players</div>
+          <div style="font-size:12px;color:#94a3b8;">20 Rounds Total (Lvl 1 + Lvl 2)</div>
+        </div>
+      </div>
+
+      <div id="lobbyPlayerList" class="lobby-list"></div>
+
+      <div class="action-row" style="margin-top:16px;">
+        <button id="addBotBtn" class="btn-secondary hidden">+ Add AI Competitor</button>
+        <button id="startMatchBtn" class="btn-primary hidden">START MULTIPLAYER QUIZ BEE</button>
+        <p id="waitingHostMsg" class="subtitle" style="margin:auto;">Waiting for host to start the match...</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ACTIVE QUIZ ARENA -->
+  <div id="quizScreen" class="quiz-hud hidden">
+    <div class="top-bar">
+      <div class="hud-chip" id="levelIndicator">LEVEL 1: MULTIPLE CHOICE (8s)</div>
+      <div class="hud-chip" id="questionCounter">QUESTION 1 / 10</div>
+      <div class="hud-chip score-chip" id="liveScoreDisplay">SCORE: 0 PTS • CODE: -----</div>
+    </div>
+
+    <div class="timer-container">
+      <div class="timer-header">
+        <span id="timerText">8.00s</span>
+        <span id="potentialPointsBadge" class="pts-live">WORTH: 5 PTS</span>
+      </div>
+      <div class="timer-track">
+        <div id="timerFill" class="timer-fill" style="width: 100%"></div>
+      </div>
+    </div>
+
+    <!-- Live Mini Standings Sidebar -->
+    <div class="live-standings" id="liveStandings"></div>
+
+    <div class="flag-stage">
+      <div class="flag-frame" id="flagFrame">
+        <canvas id="flagCanvas" width="480" height="300"></canvas>
+      </div>
+      <div id="feedbackBanner" class="feedback-banner hidden"></div>
+    </div>
+
+    <!-- Level 1: 4 Multiple-Choice Buttons -->
+    <div id="mcContainer" class="options-grid"></div>
+
+    <!-- Level 2: Text Input Box -->
+    <div id="typeContainer" class="type-box hidden">
+      <input
+        id="countryInput"
+        type="text"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="Type full country name (e.g. Dominican Republic)..."
+      />
+      <button id="submitAnswerBtn" class="btn-submit">SUBMIT [ENTER]</button>
+    </div>
+  </div>
+
+  <!-- LEVEL 1 -> LEVEL 2 INTERMISSION SCREEN -->
+  <div id="intermissionScreen" class="overlay hidden">
+    <div class="glass-panel intermission-panel">
+      <div class="pill-badge">STAGE 1 COMPLETE</div>
+      <h2>LEVEL 1 STANDINGS</h2>
+      <div id="lvl1Leaderboard" class="lobby-list" style="margin-top:12px;"></div>
+      <p class="subtitle" style="margin-top: 14px;">
+        Next up: <strong>Level 2 (12.0s per flag, No Choices)</strong>. Type exact country names (case-insensitive, spaces required between words).
+      </p>
+      <button id="startLevel2Btn" class="btn-primary hidden">START LEVEL 2 (12s PER FLAG)</button>
+      <p id="waitingLvl2Msg" class="subtitle hidden">Waiting for host to launch Level 2...</p>
+    </div>
+  </div>
+
+  <!-- FINAL FLASHING RANKING & STATISTICAL REPORT SCREEN -->
+  <div id="finalScreen" class="overlay hidden">
+    <div class="glass-panel final-panel">
+      <div class="pill-badge flash-badge">🏆 OFFICIAL TOURNAMENT STANDINGS & STATISTICAL AUDIT 🏆</div>
+      <h1 id="finalHeadline" class="flash-headline">FINAL RANKINGS</h1>
+
+      <div class="stat-grid" id="finalStatsGrid"></div>
+
+      <div class="leaderboard-wrapper">
+        <table class="rank-table">
+          <thead>
+            <tr>
+              <th>RANK</th>
+              <th>CONTESTANT</th>
+              <th>LVL 1</th>
+              <th>LVL 2</th>
+              <th>TOTAL PTS</th>
+              <th>MEAN TIME ($\mu$)</th>
+              <th>Z-SCORE ($z$)</th>
+              <th>PERCENTILE</th>
+            </tr>
+          </thead>
+          <tbody id="leaderboardBody"></tbody>
+        </table>
+      </div>
+
+      <button id="backLobbyBtn" class="btn-primary hidden" style="margin-top: 18px;">RETURN TO LOBBY</button>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
