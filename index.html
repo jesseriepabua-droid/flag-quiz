@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FLAG QUIZ BEE 4D — Region Categories, Avatars & Synth Audio</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="/socket.io/socket.io.js"></script>
+</head>
+<body>
+  <!-- 4D REAL-TIME THREE.JS BACKGROUND CANVAS -->
+  <div id="fourDViewport"></div>
+
+  <!-- FLOATING AUDIO / MUSIC TOGGLE BUTTON -->
+  <button id="musicToggleBtn" class="music-fab" title="Toggle Background Music & SFX">🎵 MUSIC: ON</button>
+
+  <!-- MAIN MENU / AVATAR & CATEGORY SELECTION -->
+  <div id="startScreen" class="overlay">
+    <div class="glass-panel hero-panel">
+      <div class="pill-badge">250+ WORLD FLAGS API • CONTINENT CATEGORIES • AVATARS • 4D ARENA</div>
+      <h1>🌍 FLAG QUIZ BEE 4D</h1>
+      <p class="subtitle">Level 1: 15 Multiple-Choice Questions (8s) • Level 2: 10 Exact Country Recall (12s)</p>
+
+      <div class="setup-grid-2">
+        <div class="player-setup">
+          <label for="playerNameInput">1. Contestant Callsign</label>
+          <input id="playerNameInput" type="text" maxlength="16" placeholder="Enter your name..." value="GeoMaster" />
+        </div>
+        <div class="player-setup">
+          <label for="categorySelect">2. Select Flag Region Category</label>
+          <select id="categorySelect">
+            <option value="World">🌍 All World Flags (250+ Countries)</option>
+            <option value="Asia">🌏 Asia</option>
+            <option value="Europe">🏰 Europe</option>
+            <option value="Africa">🦁 Africa</option>
+            <option value="Americas">🌎 Americas (North & South)</option>
+            <option value="Oceania">🏝️ Oceania & Pacific</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Player Avatar / Icon Picker -->
+      <div class="player-setup">
+        <label>3. Choose Your Contestant Avatar</label>
+        <div class="avatar-grid" id="avatarSelector">
+          <button type="button" class="avatar-btn selected" data-avatar="🦁">🦁</button>
+          <button type="button" class="avatar-btn" data-avatar="🦅">🦅</button>
+          <button type="button" class="avatar-btn" data-avatar="🐉">🐉</button>
+          <button type="button" class="avatar-btn" data-avatar="🦊">🦊</button>
+          <button type="button" class="avatar-btn" data-avatar="🐼">🐼</button>
+          <button type="button" class="avatar-btn" data-avatar="🦉">🦉</button>
+          <button type="button" class="avatar-btn" data-avatar="🦈">🦈</button>
+          <button type="button" class="avatar-btn" data-avatar="🚀">🚀</button>
+          <button type="button" class="avatar-btn" data-avatar="🧭">🧭</button>
+          <button type="button" class="avatar-btn" data-avatar="👑">👑</button>
+        </div>
+      </div>
+
+      <div class="action-row">
+        <button id="createRoomBtn" class="btn-primary">Create Host Room</button>
+        <div class="join-box">
+          <input id="roomCodeInput" type="text" maxlength="5" placeholder="CODE" />
+          <button id="joinRoomBtn" class="btn-secondary">Join Code</button>
+        </div>
+      </div>
+      <p id="menuError" class="error-text"></p>
+    </div>
+  </div>
+
+  <!-- MULTIPLAYER LOBBY -->
+  <div id="lobbyScreen" class="overlay hidden">
+    <div class="glass-panel lobby-panel">
+      <div class="lobby-header">
+        <div style="text-align:left">
+          <span class="pill-badge" style="margin-bottom:4px;">SHARE 5-LETTER CODE OR LINK</span>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <div class="code-display" id="lobbyCode">-----</div>
+            <button id="copyInviteBtn" class="btn-secondary">📋 Copy Invite Link</button>
+          </div>
+          <div id="copyFeedback" style="color:#34d399;font-size:12px;font-weight:700;margin-top:4px;min-height:16px;"></div>
+        </div>
+        <div style="text-align:right">
+          <div id="lobbyCount" style="font-size:20px;font-weight:900;color:#38bdf8;">1 / 16 Players</div>
+          <div id="lobbyCategoryBadge" style="font-size:13px;color:#fde047;font-weight:800;margin-top:2px;">CATEGORY: WORLD</div>
+          <div id="lobbyCatalogStatus" style="font-size:11px;color:#94a3b8;font-weight:700;">Fresh Flag Deck Ready</div>
+        </div>
+      </div>
+
+      <!-- Host can switch category in lobby too -->
+      <div id="hostCategoryBar" class="hidden" style="margin-bottom:12px;text-align:left;">
+        <label for="lobbyCategorySelect">Change Region Category (Host Only)</label>
+        <select id="lobbyCategorySelect">
+          <option value="World">🌍 All World Flags (250+ Countries)</option>
+          <option value="Asia">🌏 Asia</option>
+          <option value="Europe">🏰 Europe</option>
+          <option value="Africa">🦁 Africa</option>
+          <option value="Americas">🌎 Americas (North & South)</option>
+          <option value="Oceania">🏝️ Oceania & Pacific</option>
+        </select>
+      </div>
+
+      <div id="lobbyPlayerList" class="lobby-list"></div>
+
+      <div class="action-row" style="margin-top:16px;">
+        <button id="addBotBtn" class="btn-secondary hidden">+ Add AI Competitor</button>
+        <button id="startMatchBtn" class="btn-primary hidden">START MATCH (LVL 1: 15 Qs • LVL 2: 10 Qs)</button>
+        <p id="waitingHostMsg" class="subtitle" style="margin:auto;">Waiting for host to start the match...</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ACTIVE QUIZ ARENA -->
+  <div id="quizScreen" class="quiz-hud hidden">
+    <div class="top-bar">
+      <div class="hud-chip" id="levelIndicator">LEVEL 1 • WORLD</div>
+      <div class="hud-chip" id="questionCounter">QUESTION 1 / 15</div>
+      <div class="hud-chip score-chip" id="liveScoreDisplay">SCORE: 0 PTS • CODE: -----</div>
+    </div>
+
+    <div class="timer-container">
+      <div class="timer-header">
+        <span id="timerText">8.00s</span>
+        <span id="potentialPointsBadge" class="pts-live">WORTH: 5 PTS</span>
+      </div>
+      <div class="timer-track">
+        <div id="timerFill" class="timer-fill" style="width: 100%"></div>
+      </div>
+    </div>
+
+    <div class="live-standings" id="liveStandings"></div>
+
+    <!-- High-Resolution API Flag Image -->
+    <div class="flag-stage">
+      <div class="flag-frame" id="flagFrame">
+        <img id="flagImage" alt="Country Flag" src="" />
+      </div>
+      <div id="feedbackBanner" class="feedback-banner hidden"></div>
+    </div>
+
+    <!-- Level 1: 4 Multiple-Choice Buttons -->
+    <div id="mcContainer" class="options-grid"></div>
+
+    <!-- Level 2: Text Input Box -->
+    <div id="typeContainer" class="type-box hidden">
+      <input
+        id="countryInput"
+        type="text"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="Type full country name (e.g. Dominican Republic)..."
+      />
+      <button id="submitAnswerBtn" class="btn-submit">SUBMIT [ENTER]</button>
+    </div>
+  </div>
+
+  <!-- LEVEL 1 -> LEVEL 2 INTERMISSION SCREEN -->
+  <div id="intermissionScreen" class="overlay hidden">
+    <div class="glass-panel intermission-panel">
+      <div class="pill-badge">STAGE 1 COMPLETE (15 QUESTIONS)</div>
+      <h2>LEVEL 1 STANDINGS</h2>
+      <div id="lvl1Leaderboard" class="lobby-list" style="margin-top:12px;"></div>
+      <p class="subtitle" style="margin-top: 14px;">
+        Next up: <strong>Level 2 (10 Questions, 12.0s per flag, No Choices)</strong>. Type exact country names (case-insensitive, spaces required between words).
+      </p>
+      <button id="startLevel2Btn" class="btn-primary hidden">START LEVEL 2 (10 QUESTIONS • 12s)</button>
+      <p id="waitingLvl2Msg" class="subtitle hidden">Waiting for host to launch Level 2...</p>
+    </div>
+  </div>
+
+  <!-- FINAL FLASHING RANKING & STATISTICAL REPORT SCREEN -->
+  <div id="finalScreen" class="overlay hidden">
+    <div class="glass-panel final-panel">
+      <div class="pill-badge flash-badge">🏆 OFFICIAL TOURNAMENT STANDINGS & STATISTICAL AUDIT 🏆</div>
+      <h1 id="finalHeadline" class="flash-headline">FINAL RANKINGS</h1>
+
+      <div class="stat-grid" id="finalStatsGrid"></div>
+
+      <div class="leaderboard-wrapper">
+        <table class="rank-table">
+          <thead>
+            <tr>
+              <th>RANK</th>
+              <th>CONTESTANT</th>
+              <th>LVL 1 (75)</th>
+              <th>LVL 2 (50)</th>
+              <th>TOTAL (125)</th>
+              <th>MEAN TIME ($\mu$)</th>
+              <th>Z-SCORE ($z$)</th>
+              <th>PERCENTILE</th>
+            </tr>
+          </thead>
+          <tbody id="leaderboardBody"></tbody>
+        </table>
+      </div>
+
+      <button id="backLobbyBtn" class="btn-primary hidden" style="margin-top: 18px;">RETURN TO LOBBY (NEW FLAGS NEXT GAME)</button>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
